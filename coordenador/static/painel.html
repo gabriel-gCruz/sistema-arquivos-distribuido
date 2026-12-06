@@ -1,0 +1,880 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arquivos Distribuídos</title>
+<style>
+  :root {
+    --fundo: #0f172a; --painel: #111c33; --painel2: #17233f; --linha: #26365a; --texto: #e2e8f0;
+    --suave: #94a3b8; --azul: #60a5fa; --verde: #4ade80; --vermelho: #f87171; --amarelo: #fbbf24;
+    --roxo: #c084fc; --rosa: #f472b6; --laranja: #fb923c;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+         background: var(--fundo); color: var(--texto); }
+  header { padding: 12px 20px; display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap;
+           border-bottom: 1px solid var(--linha); }
+  header h1 { margin: 0; font-size: 18px; }
+  header span { color: var(--suave); font-size: 13px; }
+  main { padding: 14px 20px 30px; display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr) 380px; }
+  @media (max-width: 1200px) { main { grid-template-columns: 1fr; } }
+  section { background: var(--painel); border: 1px solid var(--linha); border-radius: 12px;
+            padding: 12px 14px; min-width: 0; }
+  h2 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em;
+       color: var(--suave); font-weight: 600; }
+
+  /* ---------- barra de controles ---------- */
+  .controles { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; }
+  .grupo { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .grupo > span { color: var(--suave); font-size: 12px; margin-right: 2px; }
+  button { font: inherit; font-size: 13px; padding: 6px 11px; border-radius: 8px; cursor: pointer;
+           border: 1px solid var(--linha); background: var(--painel2); color: var(--texto); }
+  button:hover { border-color: var(--azul); }
+  button.azul { background: #1d4ed8; border-color: #1d4ed8; font-weight: 600; }
+  button.vermelho { background: #7f1d1d; border-color: #991b1b; }
+  button.ativo { background: var(--texto); color: var(--fundo); border-color: var(--texto); font-weight: 600; }
+  button.mini { padding: 2px 8px; font-size: 12px; }
+  .grupo > span.rotulo { color: var(--texto); font-size: 14px; font-weight: 600; }
+  .modos { display: inline-flex; border: 1px solid #475569; border-radius: 9px; overflow: hidden; }
+  .modos button { border: 0; border-radius: 0; font-size: 14px; padding: 7px 14px; background: #1e293b;
+                  color: #cbd5e1; border-right: 1px solid #475569; }
+  .modos button:last-child { border-right: 0; }
+  .modos button:hover { background: #334155; color: #fff; }
+  .modos button.ativo.m-normal { background: #22c55e; color: #052e16; font-weight: 700; }
+  .modos button.ativo.m-erro { background: #ef4444; color: #fff; font-weight: 700; }
+  .modos button.ativo.m-lento { background: #f59e0b; color: #1c1917; font-weight: 700; }
+  .dica-no { font-size: 13px; color: var(--suave); }
+  .dica-no code { background: #1e293b; padding: 2px 6px; border-radius: 5px; color: #e2e8f0; font-size: 12px; }
+  .botao-no { cursor: pointer; }
+  .mapa-topo { display: flex; justify-content: space-between; align-items: center; gap: 10px;
+               flex-wrap: wrap; margin-bottom: 8px; }
+  .mapa-ctl { display: flex; gap: 6px; }
+  .mapa-ctl button { font-size: 15px; padding: 4px 11px; background: #1e293b; border-color: #475569; }
+  .mapa-ajuda { font-size: 13px; color: var(--suave); }
+  #mapa { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none;
+          border-radius: 10px; }
+  #mapa.arrastando { cursor: grabbing; }
+  #mapa .caixa { cursor: move; }
+  .botao-no:hover rect { filter: brightness(1.2); }
+  input[type=file] { display: none; }
+
+  /* ---------- mapa ---------- */
+  #mapa { width: 100%; height: auto; display: block; }
+  .caixa { fill: var(--painel2); stroke: var(--linha); stroke-width: 2; }
+  .caixa.on { stroke: #22c55e; }
+  .caixa.off { fill: #2a1414; stroke: var(--vermelho); stroke-dasharray: 8 5; }
+  .caixa.coord { stroke: var(--azul); }
+  .aresta { stroke: var(--linha); stroke-width: 2; fill: none; }
+  .aresta.morta { stroke: #4b1d1d; stroke-dasharray: 4 6; }
+  .titulo { fill: var(--texto); font-size: 17px; font-weight: 700; }
+  .sub { fill: var(--suave); font-size: 12px; }
+  .bloco-txt { font-size: 11px; font-weight: 600; pointer-events: none; }
+  .bloco { cursor: pointer; }
+  .bloco:hover { stroke: #fff; stroke-width: 2; }
+  .rotulo-pacote { font-size: 12px; font-weight: 700; paint-order: stroke; stroke: var(--fundo);
+                   stroke-width: 4px; }
+  .balao { font-size: 14px; font-weight: 700; paint-order: stroke; stroke: var(--fundo); stroke-width: 5px; }
+
+  /* ---------- faixa "agora" ---------- */
+  .agora { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; align-items: center;
+           padding: 10px 12px; border-radius: 10px; background: var(--painel2); margin-top: 10px;
+           border-left: 5px solid var(--azul); transition: border-color .3s; }
+  .agora .msg { font-size: 16px; font-weight: 600; }
+  .agora .explica { grid-column: 1 / -1; color: var(--suave); font-size: 13px; }
+  .conceito { font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 6px;
+              white-space: nowrap; color: #0b1220; }
+  .k-Distribuição { background: var(--azul); }   .b-Distribuição { border-left-color: var(--azul); }
+  .k-Replicação { background: var(--roxo); }     .b-Replicação { border-left-color: var(--roxo); }
+  .k-Detecção { background: var(--laranja); }    .b-Detecção { border-left-color: var(--laranja); }
+  .k-Tolerância { background: var(--amarelo); }  .b-Tolerância { border-left-color: var(--amarelo); }
+  .k-Integridade { background: var(--vermelho); }.b-Integridade { border-left-color: var(--vermelho); }
+  .k-Webhook { background: var(--verde); }       .b-Webhook { border-left-color: var(--verde); }
+
+  .legenda { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; font-size: 12px; color: var(--suave); }
+  .legenda i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px;
+               vertical-align: -1px; }
+
+  /* ---------- coluna direita ---------- */
+  .lateral { display: grid; gap: 14px; align-content: start; }
+  .evento { display: grid; grid-template-columns: 54px 1fr; gap: 2px 8px; padding: 6px 0;
+            border-bottom: 1px solid var(--linha); font-size: 13px; }
+  .evento:last-child { border-bottom: 0; }
+  .evento .hora { color: var(--suave); font-size: 11px; font-variant-numeric: tabular-nums; padding-top: 2px; }
+  .evento .conceito { justify-self: start; margin-bottom: 2px; }
+  .evento .txt { grid-column: 2; }
+  .rolagem { max-height: 330px; overflow: auto; padding-right: 4px; }
+  .vazio { color: var(--suave); font-style: italic; padding: 8px 0; }
+
+  .arq { display: grid; grid-template-columns: 14px 1fr auto; gap: 8px; align-items: center;
+         padding: 7px 0; border-bottom: 1px solid var(--linha); }
+  .arq:last-child { border-bottom: 0; }
+  .arq .cor { width: 14px; height: 14px; border-radius: 4px; }
+  .arq .nome { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .arq .info { font-size: 12px; color: var(--suave); }
+  .pill { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px; margin-left: 4px; }
+  .p-ok { background: #14532d; color: var(--verde); } .p-esp { background: #422006; color: var(--amarelo); }
+  .p-ruim { background: #450a0a; color: var(--vermelho); }
+
+  details { margin-top: 0; }
+  summary { cursor: pointer; color: var(--suave); font-size: 12px; text-transform: uppercase;
+            letter-spacing: .06em; font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
+  th { text-align: left; color: var(--suave); font-weight: 600; padding: 4px; border-bottom: 1px solid var(--linha); }
+  td { padding: 4px; border-bottom: 1px solid var(--linha); vertical-align: top; }
+  code { font: 11px ui-monospace, Consolas, monospace; }
+  .erro { color: var(--vermelho); }
+
+  #aviso { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: #f8fafc;
+           color: #0f172a; padding: 10px 16px; border-radius: 10px; font-weight: 600; opacity: 0;
+           transition: opacity .25s; pointer-events: none; max-width: 90vw; box-shadow: 0 6px 24px #0008; }
+  #aviso.visivel { opacity: 1; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Sistema de Arquivos Distribuído com Webhooks</h1>
+  <span>Sistemas Distribuídos · Parte 3</span>
+</header>
+
+<main>
+  <!-- ======================= COLUNA PRINCIPAL ======================= -->
+  <div style="display:grid;gap:14px;min-width:0">
+    <section>
+      <div class="controles">
+        <div class="grupo"><span>Arquivos</span>
+          <button class="azul" id="btn-teste">+ arquivo de teste</button>
+          <button class="vermelho" id="btn-virus">+ arquivo infectado</button>
+          <button id="btn-escolher">escolher do computador…</button>
+          <input type="file" id="arquivo">
+        </div>
+        <div class="grupo"><span>Rede</span>
+          <button class="azul" id="btn-add-no">+ Adicionar nó</button>
+        </div>
+        <div class="grupo" id="ctl-mural"></div>
+        <div class="grupo" id="ctl-antivirus"></div>
+      </div>
+    </section>
+
+    <section>
+      <div class="mapa-topo">
+        <div class="mapa-ajuda">🖱 arraste as caixas para reorganizar · arraste o fundo para mover · roda do mouse = zoom</div>
+        <div class="mapa-ctl">
+          <button id="zoom-mais" title="aproximar">＋</button>
+          <button id="zoom-menos" title="afastar">－</button>
+          <button id="organizar" title="volta ao layout automático">Organizar</button>
+        </div>
+      </div>
+      <svg id="mapa" viewBox="0 0 1000 625" role="img" aria-label="Mapa do sistema distribuído">
+        <defs>
+          <filter id="brilho" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+          <pattern id="listras" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <rect width="8" height="8" fill="#7f1d1d"/><rect width="4" height="8" fill="#991b1b"/>
+          </pattern>
+          <pattern id="grade" width="25" height="25" patternUnits="userSpaceOnUse">
+            <path d="M25 0H0V25" fill="none" stroke="#1a2846" stroke-width="1"/>
+          </pattern>
+        </defs>
+        <rect x="-4000" y="-4000" width="9000" height="9000" fill="url(#grade)"/>
+        <g id="camada-arestas"></g>
+        <g id="camada-caixas"></g>
+        <g id="camada-pacotes"></g>
+        <g id="camada-efeitos"></g>
+      </svg>
+
+
+      <div class="agora" id="agora">
+        <span class="conceito k-Distribuição">Pronto</span>
+        <span class="msg">Envie um arquivo para começar</span>
+        <span class="explica">Cada acontecimento aparece aqui com o conceito de Sistemas Distribuídos que ele demonstra.</span>
+      </div>
+
+      <div class="legenda">
+        <span><i style="background:var(--azul)"></i>upload / download</span>
+        <span><i style="background:var(--roxo)"></i>cópia de réplica (nó → nó)</span>
+        <span style="color:var(--rosa);font-weight:700">♥</span><span style="margin-left:-10px">heartbeat ("estou vivo", a cada 2s)</span>
+        <span><i style="background:var(--verde)"></i>webhook entregue</span>
+        <span><i style="background:var(--vermelho)"></i>falha</span>
+        <span>▢ tracejado = aguardando antivírus · listrado = infectado · clique num bloco para corromper a cópia</span>
+      </div>
+    </section>
+
+    <section>
+      <details id="det-entregas">
+        <summary>Entregas de webhooks (tabela detalhada) <span id="resumo"></span></summary>
+        <table>
+          <thead><tr><th>#</th><th>Evento</th><th>Para</th><th>Status</th><th>Tent.</th><th>Próximo</th><th>Resultado</th><th></th></tr></thead>
+          <tbody id="entregas"></tbody>
+        </table>
+      </details>
+    </section>
+  </div>
+
+  <!-- ======================= COLUNA LATERAL ======================= -->
+  <div class="lateral">
+    <section>
+      <h2>Arquivos</h2>
+      <div class="rolagem" id="arquivos" style="max-height:260px"></div>
+    </section>
+    <section>
+      <h2>Linha do tempo</h2>
+      <div class="rolagem" id="linha"></div>
+    </section>
+    <section>
+      <h2>Mural (o que o assinante recebeu por webhook)</h2>
+      <div class="rolagem" id="mural" style="max-height:220px"></div>
+    </section>
+  </div>
+</main>
+<div id="aviso"></div>
+
+<script>
+// =====================================================================
+// Configuração
+// =====================================================================
+const H = location.hostname || "localhost", P = location.protocol;
+const URL_DE = { coordenador: `${P}//${H}:8000`, antivirus: `${P}//${H}:8201`, mural: `${P}//${H}:8202`,
+                 orquestrador: `${P}//${H}:8300` };
+let NOS = [];                    // descoberto a cada atualização (nós se cadastram sozinhos)
+const portaDo = no => 8100 + parseInt(no.replace(/\D/g, ""), 10);   // no4 -> 8104
+const COR = { azul: "#60a5fa", verde: "#4ade80", vermelho: "#f87171", roxo: "#c084fc", rosa: "#f472b6",
+              amarelo: "#fbbf24", cinza: "#94a3b8" };
+const EXPLICA = {
+  "Distribuição": "O hash (HRW) do arquivo decide em qual nó ele mora, sem tabela central. É a mesma ideia de DHT da CAN.",
+  "Replicação": "Cada arquivo precisa de várias cópias em nós diferentes. As cópias vão direto de nó para nó, sem passar pelo coordenador.",
+  "Detecção de falhas": "Cada nó manda um heartbeat a cada 2s. Se ficar em silêncio além do limite, é considerado morto.",
+  "Tolerância a falhas": "Se um nó não responde, o sistema usa outra réplica. O usuário nem percebe.",
+  "Integridade": "O SHA-256 de cada cópia é conferido sempre. Cópia estragada é apagada e refeita a partir de uma boa.",
+  "Webhook": "Eventos são avisados por HTTP POST assinado (HMAC), com retry, backoff, DLQ e idempotência.",
+};
+
+// Posições no mapa (centro de cada caixa) e tamanhos
+const POS = { voce: { x: 85, y: 55 }, coordenador: { x: 500, y: 105 },
+              antivirus: { x: 735, y: 52 }, mural: { x: 915, y: 52 } };
+const TAM = { voce: [130, 70], coordenador: [250, 96], antivirus: [165, 88], mural: [165, 88] };
+const POS_PADRAO = JSON.parse(JSON.stringify(POS));
+
+// Posições que o usuário arrastou ficam salvas no navegador
+let SALVOS = {};
+try { SALVOS = JSON.parse(localStorage.getItem("mapa-posicoes") || "{}"); } catch {}
+function salvarPosicoes() { try { localStorage.setItem("mapa-posicoes", JSON.stringify(SALVOS)); } catch {} }
+for (const k of Object.keys(POS)) if (SALVOS[k]) POS[k] = { ...SALVOS[k] };
+function posHb(nome) { POS["hb_" + nome] = { x: POS[nome].x, y: POS[nome].y - TAM[nome][1] / 2 + 20 }; }
+
+// Os nós ficam num LEQUE abaixo do coordenador: todos à mesma distância dele,
+// com conexões longas e espaço entre eles (até 6 nós cabem bem)
+function layoutNos(nomes) {
+  const n = Math.max(nomes.length, 1), R = 420, c = POS.coordenador;
+  const abertura = Math.min(140, 35 * (n - 1));                 // graus do leque
+  const passo = n > 1 ? abertura / (n - 1) : 0;
+  const w = 140, h = 160;
+  nomes.forEach((nome, i) => {
+    const ang = (90 + abertura / 2 - i * passo) * Math.PI / 180;  // da esquerda para a direita
+    POS[nome] = SALVOS[nome] ? { ...SALVOS[nome] } : { x: c.x + R * Math.cos(ang), y: c.y + R * Math.sin(ang) };
+    TAM[nome] = [w, h];
+    posHb(nome);                                                  // de onde sai o ♥
+    URL_DE[nome] = URL_DE[nome] || `${P}//${H}:${portaDo(nome)}`;
+  });
+}
+
+// =====================================================================
+// Utilidades
+// =====================================================================
+const $ = s => document.querySelector(s);
+const NS = "http://www.w3.org/2000/svg";
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const js = v => esc(JSON.stringify(v));
+const hora = t => t ? new Date(t * 1000).toLocaleTimeString("pt-BR") : "—";
+const espera = ms => new Promise(r => setTimeout(r, ms));
+function bytes(n) { return n < 1024 ? n + " B" : n < 1048576 ? (n / 1024).toFixed(1) + " KB" : (n / 1048576).toFixed(1) + " MB"; }
+const PALETA = ["#60a5fa", "#fbbf24", "#34d399", "#c084fc", "#22d3ee", "#a3e635", "#fb923c", "#818cf8", "#2dd4bf", "#e2e8f0"];  // sem rosa (heartbeat) e sem vermelho (falha)
+function corArquivo(id) {            // cores bem distintas; vermelho fica reservado para falha
+  let h = 2166136261; for (const c of id) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return PALETA[(h >>> 0) % PALETA.length];
+}
+function curto(nome, n = 7) { const b = nome.replace(/\.[^.]+$/, ""); return b.length > n ? b.slice(0, n - 1) + "…" : b; }
+function el(tag, attrs = {}, pai) {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (pai) pai.appendChild(e);
+  return e;
+}
+function avisar(msg) {
+  const a = $("#aviso"); a.textContent = msg; a.classList.add("visivel");
+  clearTimeout(avisar.t); avisar.t = setTimeout(() => a.classList.remove("visivel"), 3500);
+}
+async function api(base, caminho, opcoes = {}) {
+  const r = await fetch(base + caminho, opcoes);
+  if (!r.ok) { let m = `HTTP ${r.status}`; try { m = (await r.json()).detail || m; } catch {} throw new Error(m); }
+  return r.status === 204 ? null : r.json();
+}
+const post = obj => ({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(obj) });
+const tentar = p => p.then(v => v, () => null);
+
+// =====================================================================
+// Animações
+// =====================================================================
+// Caminho entre dois pontos do mapa. Entre nós que NÃO são vizinhos no leque,
+// o pacote faz uma curva por dentro, para não atravessar os nós do meio.
+function rota(a, b) {
+  const A = POS[a], B = POS[b];
+  const ia = NOS.indexOf(a), ib = NOS.indexOf(b);
+  if (ia >= 0 && ib >= 0 && Math.abs(ia - ib) > 1)
+    return t => { const cx = (A.x + B.x) / 2, cy = (A.y + B.y) / 2 - 120, u = 1 - t;
+      return { x: u*u*A.x + 2*u*t*cx + t*t*B.x, y: u*u*A.y + 2*u*t*cy + t*t*B.y }; };
+  return t => ({ x: A.x + (B.x - A.x) * t, y: A.y + (B.y - A.y) * t });
+}
+
+// Pacote andando de `de` até `para`. falha=true: para no meio e mostra um ✕
+function pacote(de, para, cor, rotulo = "", { dur = 1100, raio = 8, falha = false, icone = null } = {}) {
+  return new Promise(resolve => {
+    const camada = $("#camada-pacotes");
+    const g = el("g", {}, camada);
+    if (icone) {
+      const i = el("text", { "text-anchor": "middle", y: raio * 0.9, fill: cor, "font-size": raio * 2.6,
+                             "font-weight": 900, filter: "url(#brilho)" }, g);
+      i.textContent = icone;
+    } else el("circle", { r: raio, fill: cor, filter: "url(#brilho)" }, g);
+    let txt = null;
+    if (rotulo) { txt = el("text", { class: "rotulo-pacote", fill: cor, "text-anchor": "middle", y: -raio - 5 }, g); txt.textContent = rotulo; }
+    const caminho = rota(de, para), fim = falha ? 0.55 : 1, t0 = performance.now();
+    (function quadro(agora) {
+      const t = Math.min(1, (agora - t0) / dur), p = caminho(t * fim);
+      g.setAttribute("transform", `translate(${p.x},${p.y})`);
+      if (t < 1) return requestAnimationFrame(quadro);
+      if (falha) {
+        g.innerHTML = "";
+        const x = el("text", { "text-anchor": "middle", y: 9, fill: COR.vermelho, "font-size": 30, "font-weight": 900 }, g);
+        x.textContent = "✕";
+        if (rotulo) { const r = el("text", { class: "rotulo-pacote", fill: COR.vermelho, "text-anchor": "middle", y: -18 }, g); r.textContent = rotulo; }
+        setTimeout(() => { g.remove(); resolve(); }, 1300);
+      } else { g.remove(); resolve(); }
+    })(t0);
+  });
+}
+
+// Anel que se expande a partir de uma caixa
+function pulso(alvo, cor) {
+  const p = POS[alvo], [w, h] = TAM[alvo];
+  const r = el("rect", { x: p.x - w / 2, y: p.y - h / 2, width: w, height: h, rx: 14, fill: "none",
+                         stroke: cor, "stroke-width": 4 }, $("#camada-efeitos"));
+  const t0 = performance.now();
+  (function quadro(agora) {
+    const t = Math.min(1, (agora - t0) / 900), s = 1 + t * 0.12;
+    r.setAttribute("transform", `translate(${p.x},${p.y}) scale(${s}) translate(${-p.x},${-p.y})`);
+    r.setAttribute("opacity", 1 - t);
+    t < 1 ? requestAnimationFrame(quadro) : r.remove();
+  })(t0);
+}
+
+// Coração que bate (cresce e some) no topo de um nó
+function batida(no) {
+  const p = POS["hb_" + no];
+  const c = el("text", { x: p.x, y: p.y + 8, "text-anchor": "middle", fill: COR.rosa, "font-size": 24,
+                         "font-weight": 900, filter: "url(#brilho)" }, $("#camada-efeitos"));
+  c.textContent = "♥";
+  const t0 = performance.now();
+  (function quadro(agora) {
+    const t = Math.min(1, (agora - t0) / 500), s = 1 + Math.sin(t * Math.PI) * 0.7;
+    c.setAttribute("transform", `translate(${p.x},${p.y}) scale(${s}) translate(${-p.x},${-p.y})`);
+    c.setAttribute("opacity", 1 - t * 0.6);
+    t < 1 ? requestAnimationFrame(quadro) : c.remove();
+  })(t0);
+}
+
+// Texto que sobe e some acima de uma caixa
+const baloesAtivos = {};
+function balao(alvo, texto, cor) {
+  const p = POS[alvo], [, h] = TAM[alvo];
+  const nivel = baloesAtivos[alvo] = (baloesAtivos[alvo] || 0) + 1;   // empilha se já houver outro
+  const base = p.y - h / 2 - 8 - (nivel - 1) * 20;
+  const t = el("text", { class: "balao", fill: cor, "text-anchor": "middle", x: p.x, y: base }, $("#camada-efeitos"));
+  t.textContent = texto;
+  const t0 = performance.now();
+  (function quadro(agora) {
+    const k = Math.min(1, (agora - t0) / 3000);
+    t.setAttribute("y", base - k * 22);
+    t.setAttribute("opacity", k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3);
+    if (k < 1) return requestAnimationFrame(quadro);
+    t.remove(); baloesAtivos[alvo]--;
+  })(t0);
+}
+
+// =====================================================================
+// Desenho do mapa
+// =====================================================================
+function desenharArestas(est) {
+  const g = $("#camada-arestas"); g.innerHTML = "";
+  const online = n => est.nos.find(x => x.nome === n)?.status === "online";
+  const linha = (a, b, morta) => {
+    const r = rota(a, b), pts = Array.from({ length: 21 }, (_, i) => r(i / 20));
+    el("path", { d: "M" + pts.map(p => `${p.x},${p.y}`).join(" L"), class: "aresta" + (morta ? " morta" : "") }, g);
+  };
+  linha("voce", "coordenador");
+  linha("coordenador", "antivirus"); linha("coordenador", "mural");
+  NOS.forEach(n => linha("coordenador", n, !online(n)));
+  for (let i = 0; i + 1 < NOS.length; i++)                      // vizinhos na fileira
+    linha(NOS[i], NOS[i + 1], !online(NOS[i]) || !online(NOS[i + 1]));
+}
+
+function caixa(g, alvo, classe) {
+  const p = POS[alvo], [w, h] = TAM[alvo];
+  el("rect", { x: p.x - w / 2, y: p.y - h / 2, width: w, height: h, rx: 14, class: "caixa " + classe }, g);
+  return { x0: p.x - w / 2, y0: p.y - h / 2, w, h };
+}
+function texto(g, x, y, conteudo, attrs = {}) {
+  const t = el("text", { x, y, ...attrs }, g); t.textContent = conteudo; return t;
+}
+
+function desenharCaixas(est, saudes) {
+  const g = $("#camada-caixas"); g.innerHTML = "";
+
+  // Você (navegador)
+  let b = caixa(g, "voce", "");
+  texto(g, POS.voce.x, POS.voce.y - 4, "Você", { class: "titulo", "text-anchor": "middle" });
+  texto(g, POS.voce.x, POS.voce.y + 16, "navegador", { class: "sub", "text-anchor": "middle" });
+
+  // Coordenador
+  b = caixa(g, "coordenador", "coord");
+  texto(g, POS.coordenador.x, b.y0 + 28, "Coordenador", { class: "titulo", "text-anchor": "middle" });
+  texto(g, POS.coordenador.x, b.y0 + 48, "metadados · hash HRW · webhooks", { class: "sub", "text-anchor": "middle" });
+  const pend = est.entregas.filter(e => e.status === "pendente").length;
+  const dlq = est.entregas.filter(e => e.status === "falhou").length;
+  texto(g, POS.coordenador.x, b.y0 + 74,
+        `${est.arquivos.length} arquivo(s) · fila de webhooks: ${pend}${dlq ? ` · DLQ: ${dlq}` : ""}`,
+        { class: "sub", "text-anchor": "middle", fill: pend ? COR.amarelo : COR.cinza });
+
+  // Assinantes
+  for (const nome of ["antivirus", "mural"]) {
+    const s = saudes[nome];
+    const modo = s?.modo_falha;
+    b = caixa(g, nome, !s ? "off" : modo === "normal" ? "on" : "off");
+    texto(g, b.x0 + 14, b.y0 + 26, nome === "antivirus" ? "Antivírus" : "Mural", { class: "titulo" });
+    texto(g, b.x0 + 14, b.y0 + 46, nome === "antivirus" ? "assina: arquivo.enviado" : "assina: todos", { class: "sub" });
+    const fila = est.entregas.filter(e => e.status === "pendente" && e.assinante === nome);
+    const estado = !s ? "fora do ar" : modo === "erro" ? "respondendo 500" : modo === "lento" ? "lento (10s)" : "ok";
+    texto(g, b.x0 + 14, b.y0 + 63, estado, { class: "sub", fill: estado === "ok" ? COR.verde : COR.vermelho });
+    if (fila.length) {
+      const prox = Math.max(0, Math.min(...fila.map(e => e.proximo_envio)) - est.agora);
+      texto(g, b.x0 + 14, b.y0 + 79, `${fila.length} na fila · próx. ${Math.ceil(prox)}s`,
+            { class: "sub", fill: COR.amarelo });
+    }
+  }
+
+  // Nós de armazenamento, com os arquivos dentro
+  const porNo = Object.fromEntries(NOS.map(n => [n, []]));
+  for (const a of est.arquivos) for (const r of a.replicas) porNo[r.no]?.push(a);
+  for (const nome of NOS) {
+    const n = est.nos.find(x => x.nome === nome);
+    const on = n?.status === "online";
+    b = caixa(g, nome, n ? (on ? "on" : "off") : "");
+    texto(g, b.x0 + 14, b.y0 + 26, nome, { class: "titulo" });
+    texto(g, POS[nome].x, b.y0 + 28, on ? "♥" : "♡", { "text-anchor": "middle", "font-size": 22, "font-weight": 900,
+          fill: on ? COR.rosa : COR.cinza, opacity: on ? 0.9 : 0.5 });
+    texto(g, b.x0 + b.w - 12, b.y0 + 25, n ? (on ? "ONLINE" : "OFFLINE") : "…",
+          { "text-anchor": "end", "font-size": 11, "font-weight": 700, fill: on ? COR.verde : COR.vermelho });
+    // blocos = arquivos guardados neste nó
+    const cols = Math.max(2, Math.floor((b.w - 16) / 54)), vagas = cols * 2;   // 2 linhas de blocos
+    const bw = (b.w - 24 - (cols - 1) * 5) / cols;
+    const lista = porNo[nome], sobra = lista.length > vagas;
+    const max = sobra ? vagas - 1 : vagas;                 // última vaga vira "+N"
+    const posBloco = i => ({ bx: b.x0 + 12 + (i % cols) * (bw + 5), by: b.y0 + 34 + Math.floor(i / cols) * 30 });
+    lista.slice(0, max).forEach((a, i) => {
+      const { bx, by } = posBloco(i);
+      const infect = a.verificacao === "infectado", pendente = a.verificacao === "pendente";
+      const r = el("rect", { x: bx, y: by, width: bw, height: 26, rx: 5, class: "bloco",
+        fill: infect ? "url(#listras)" : corArquivo(a.id), opacity: on ? 1 : 0.35,
+        stroke: pendente ? "#fff" : "none", "stroke-dasharray": pendente ? "4 3" : "", "stroke-width": pendente ? 1.5 : 0 }, g);
+      el("title", {}, r).textContent = `${a.nome} (${bytes(a.tamanho)}) — clique para CORROMPER esta cópia no ${nome}`;
+      r.addEventListener("click", () => corromper(a.id, a.nome, nome));
+      const n_ = bw > 46 ? 7 : 5;
+      texto(g, bx + bw / 2, by + 17, infect ? "☣ " + curto(a.nome, n_ - 3) : curto(a.nome, n_),
+            { class: "bloco-txt", "text-anchor": "middle", fill: infect ? "#fecaca" : "#0b1220", opacity: on ? 1 : 0.5 });
+    });
+    if (sobra) {
+      const { bx, by } = posBloco(max);
+      el("rect", { x: bx, y: by, width: bw, height: 26, rx: 5, fill: "#0b1220", stroke: "#475569" }, g);
+      texto(g, bx + bw / 2, by + 17, `+${lista.length - max}`, { "text-anchor": "middle", "font-size": 13, "font-weight": 700, fill: "#cbd5e1" });
+    }
+    if (!lista.length) texto(g, POS[nome].x, b.y0 + 68, "vazio", { class: "sub", "text-anchor": "middle" });
+
+    // medidor de heartbeat: enche conforme o silêncio se aproxima do limite
+    if (n) {
+      const silencio = Math.max(0, est.agora - n.ultimo_heartbeat), lim = est.timeout_heartbeat;
+      const frac = Math.min(1, silencio / lim);
+      const corBarra = frac < 0.5 ? COR.verde : frac < 1 ? COR.amarelo : COR.vermelho;
+      texto(g, b.x0 + 12, b.y0 + b.h - 55, `♥ silêncio ${silencio.toFixed(0)}s / ${lim}s`, { class: "sub", fill: corBarra });
+      el("rect", { x: b.x0 + 12, y: b.y0 + b.h - 48, width: b.w - 24, height: 7, rx: 3.5, fill: "#0b1220" }, g);
+      el("rect", { x: b.x0 + 12, y: b.y0 + b.h - 48, width: (b.w - 24) * frac, height: 7, rx: 3.5, fill: corBarra }, g);
+    }
+
+    // botão grande dentro do nó: derrubar / religar
+    const sd = saudes[nome];                       // undefined = ainda não consultado; null = não respondeu
+    const bt = el("g", { class: "botao-no" }, g);
+    const by = b.y0 + b.h - 36, bh = 27;
+    if (sd === null) {
+      el("rect", { x: b.x0 + 12, y: by, width: b.w - 24, height: bh, rx: 7, fill: "#334155" }, bt);
+      texto(bt, POS[nome].x, by + 19, "container parado", { "text-anchor": "middle", "font-size": 13, "font-weight": 700, fill: "#cbd5e1" });
+      el("title", {}, bt).textContent = `O container está parado. Use: docker compose start ${nome}`;
+    } else {
+      const caido = !!sd?.derrubado, wb = b.w - 24 - 36;
+      el("rect", { x: b.x0 + 12, y: by, width: wb, height: bh, rx: 7,
+                   fill: caido ? "#16a34a" : "#b91c1c" }, bt);
+      texto(bt, b.x0 + 12 + wb / 2, by + 18, caido ? "↺ Religar" : "✕ Derrubar",
+            { "text-anchor": "middle", "font-size": 13, "font-weight": 700, fill: "#fff" });
+      el("title", {}, bt).textContent = caido ? `Religar ${nome}` : `Derrubar ${nome} (simulado: para de mandar heartbeat e de responder)`;
+      bt.addEventListener("click", () => queda(nome, !caido));
+    }
+    // lixeira: remove o nó DE VERDADE (apaga o container pelo orquestrador)
+    const lx = el("g", { class: "botao-no" }, g);
+    el("rect", { x: b.x0 + b.w - 12 - 32, y: by, width: 32, height: bh, rx: 7, fill: "#334155", stroke: "#475569" }, lx);
+    texto(lx, b.x0 + b.w - 12 - 16, by + 19, "🗑", { "text-anchor": "middle", "font-size": 15, fill: "#f1f5f9" });
+    el("title", {}, lx).textContent = `Remover ${nome} de verdade (apaga o container)`;
+    lx.addEventListener("click", () => removerNo(nome));
+  }
+}
+
+// =====================================================================
+// Painéis laterais
+// =====================================================================
+const filaAgora = [];
+let agoraOcupado = false;
+function narrar(eventos) {
+  filaAgora.push(...eventos);
+  while (filaAgora.length > 3) filaAgora.shift();     // não deixa a narração atrasar demais
+  if (!agoraOcupado) proximoAgora();
+}
+function proximoAgora() {
+  const e = filaAgora.shift();
+  if (!e) { agoraOcupado = false; return; }
+  agoraOcupado = true;
+  renderAgora(e);
+  setTimeout(proximoAgora, 2200);
+}
+
+function renderAgora(e) {
+  const a = $("#agora"), k = e.conceito.split(" ")[0];
+  a.className = "agora b-" + k;
+  a.innerHTML = `<span class="conceito k-${esc(k)}">${esc(e.conceito)}</span>
+    <span class="msg">${esc(e.mensagem)}</span>
+    <span class="explica">${esc(EXPLICA[e.conceito] || "")}</span>`;
+}
+
+function renderLinha(lista) {
+  $("#linha").innerHTML = lista.length ? lista.slice(0, 40).map(e => `<div class="evento">
+    <span class="hora">${hora(e.quando)}</span>
+    <span class="conceito k-${esc(e.conceito.split(" ")[0])}">${esc(e.conceito)}</span>
+    <span class="txt">${esc(e.mensagem)}</span></div>`).join("") : `<p class="vazio">nada ainda</p>`;
+}
+
+function renderArquivos(est) {
+  const R = est.fator_replicacao;
+  $("#arquivos").innerHTML = est.arquivos.length ? est.arquivos.map(a => {
+    const rep = a.vivas === 0 ? `<span class="pill p-ruim">indisponível</span>`
+      : `<span class="pill ${a.vivas >= R ? "p-ok" : "p-esp"}">${a.vivas}/${R} cópias</span>`;
+    const av = { limpo: `<span class="pill p-ok">limpo</span>`, infectado: `<span class="pill p-ruim">☣ infectado</span>`,
+                 pendente: `<span class="pill p-esp">analisando…</span>` }[a.verificacao] || "";
+    return `<div class="arq"><span class="cor" style="background:${a.verificacao === "infectado" ? "#991b1b" : corArquivo(a.id)}"></span>
+      <div style="min-width:0"><div class="nome" title="${esc(a.nome)}">${esc(a.nome)}</div>
+        <div class="info">${bytes(a.tamanho)} ${rep}${av}</div></div>
+      <div style="white-space:nowrap"><button class="mini" onclick="baixar('${a.id}', ${js(a.nome)})">baixar</button>
+        <button class="mini" title="remover" onclick="remover('${a.id}', ${js(a.nome)})">✕</button></div></div>`;
+  }).join("") : `<p class="vazio">nenhum arquivo</p>`;
+}
+
+function renderMural(lista) {
+  $("#mural").innerHTML = !lista ? `<p class="vazio">mural fora do ar</p>` : lista.length ? lista.map(m =>
+    `<div class="evento"><span class="hora">${hora(m.recebida_em)}</span><span class="txt" style="grid-column:2;${
+      m.tipo === "duplicado" ? "color:var(--amarelo)" : m.tipo === "no.offline" ? "color:var(--vermelho);font-weight:600" : ""
+    }">${esc(m.texto)}</span></div>`).join("") : `<p class="vazio">nenhuma mensagem</p>`;
+}
+
+function renderEntregas(est) {
+  const l = est.entregas, n = s => l.filter(e => e.status === s).length;
+  $("#resumo").innerHTML = `· <span style="color:var(--verde)">${n("entregue")} entregues</span> · <span style="color:var(--amarelo)">${n("pendente")} pendentes</span> · <span style="color:var(--vermelho)">${n("falhou")} na DLQ</span>`;
+  $("#entregas").innerHTML = l.map(e => {
+    const prox = e.status === "pendente" ? (e.proximo_envio > est.agora ? `em ${Math.ceil(e.proximo_envio - est.agora)}s` : "agora") : "—";
+    const res = e.ultimo_erro ? `<span class="erro">${esc(e.ultimo_erro)}</span>` : e.ultimo_status_http ? `HTTP ${e.ultimo_status_http}` : "—";
+    const botao = e.status === "falhou" ? `<button class="mini" onclick="reenviar(${e.id})">reenviar</button>`
+      : e.status === "entregue" ? `<button class="mini" title="manda o MESMO evento de novo" onclick="reenviar(${e.id})">duplicar</button>` : "";
+    return `<tr><td>${e.id}</td><td><code>${esc(e.tipo)}</code></td><td>${esc(e.assinante)}</td><td>${esc(e.status)}</td>
+      <td>${e.tentativas}</td><td>${prox}</td><td>${res}</td><td>${botao}</td></tr>`;
+  }).join("");
+}
+
+function renderControles(saudes) {
+  for (const s of ["mural", "antivirus"]) {
+    const modo = saudes[s]?.modo_falha;
+    const rot = `<span class="rotulo">${s === "mural" ? "Mural" : "Antivírus"}</span>`;
+    $(`#ctl-${s}`).innerHTML = rot + (modo ? `<div class="modos">${["normal", "erro", "lento"].map(m =>
+      `<button class="m-${m} ${modo === m ? "ativo" : ""}" onclick="mudarFalha('${s}','${m}')">${m}</button>`).join("")}</div>`
+      : `<span class="erro">fora do ar</span>`);
+  }
+}
+
+// =====================================================================
+// Ações dos botões
+// =====================================================================
+async function enviar(arquivo) {
+  const form = new FormData(); form.append("arquivo", arquivo);
+  try { await api(URL_DE.coordenador, "/arquivos", { method: "POST", body: form }); }
+  catch (e) { avisar("Falha no envio: " + e.message); pacote("voce", "coordenador", COR.vermelho, "erro", { falha: true }); }
+  ciclo();
+}
+$("#btn-teste").onclick = () => {
+  const n = Math.floor(Math.random() * 900 + 100);
+  enviar(new File([`Arquivo de teste ${n}\n` + "Sistemas Distribuídos - Parte 3\n".repeat(60)], `teste-${n}.txt`, { type: "text/plain" }));
+};
+$("#btn-virus").onclick = () => {
+  const n = Math.floor(Math.random() * 900 + 100);
+  enviar(new File(["Documento aparentemente normal...\n" + ["VIRUS", "DE", "TESTE", "SISTEMAS", "DISTRIBUIDOS"].join("-")],
+                  `fatura-${n}.txt`, { type: "text/plain" }));
+};
+$("#btn-escolher").onclick = () => $("#arquivo").click();
+$("#arquivo").onchange = e => { if (e.target.files[0]) enviar(e.target.files[0]); e.target.value = ""; };
+
+async function baixar(id, nome) {
+  pacote("voce", "coordenador", COR.azul, "download?", { dur: 600 });
+  try {
+    const r = await fetch(`${URL_DE.coordenador}/arquivos/${id}/download`);
+    if (!r.ok) { let m = `HTTP ${r.status}`; try { m = (await r.json()).detail; } catch {} throw new Error(m); }
+    const blob = await r.blob(), no = r.headers.get("X-Servido-Por");
+    const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: nome });
+    link.click(); URL.revokeObjectURL(link.href);
+    avisar(`'${nome}' baixado do ${no}`);
+    await pacote(no, "coordenador", COR.azul, nome, { dur: 700 });
+    pacote("coordenador", "voce", COR.azul, "✓ " + no, { dur: 700 });
+  } catch (e) {
+    avisar("Download recusado: " + e.message);
+    balao("coordenador", "download recusado", COR.vermelho);
+  }
+  ciclo();
+}
+async function remover(id, nome) {
+  if (!confirm(`Remover '${nome}' de todos os nós?`)) return;
+  try { await api(URL_DE.coordenador, `/arquivos/${id}`, { method: "DELETE" }); } catch (e) { avisar(e.message); }
+  ciclo();
+}
+async function corromper(id, nome, no) {
+  if (!confirm(`Corromper a cópia de '${nome}' guardada no ${no}?\n\nSimula um defeito de disco. O nó manda o hash ` +
+               `no próximo heartbeat e o coordenador deve perceber em até ~2s.`)) return;
+  try { await api(URL_DE[no], `/admin/corromper/${id}`, { method: "POST" }); balao(no, "bits estragados!", COR.amarelo); }
+  catch (e) { avisar(`${no}: ${e.message}`); }
+}
+async function queda(no, derrubar) {
+  try { await api(URL_DE[no], "/admin/queda", post({ derrubado: derrubar }));
+        balao(no, derrubar ? "derrubado: parou de mandar heartbeat" : "religado", derrubar ? COR.vermelho : COR.verde); }
+  catch (e) { avisar(`${no} não respondeu (container parado? use docker compose start ${no})`); }
+  ciclo();
+}
+$("#btn-add-no").onclick = async () => {
+  try {
+    const r = await api(URL_DE.orquestrador, "/nos", { method: "POST" });
+    avisar(`${r.nome} criado (container novo). Aguardando o primeiro heartbeat…`);
+  } catch (e) { avisar("Não deu para adicionar nó: " + e.message); }
+};
+async function removerNo(no) {
+  if (!confirm(`Remover ${no} DE VERDADE?\n\nO container será apagado. As cópias que estavam nele ` +
+               `serão recriadas nos outros nós.`)) return;
+  try { await api(URL_DE.orquestrador, `/nos/${no}`, { method: "DELETE" }); avisar(`${no} removido`); }
+  catch (e) { avisar(`Não deu para remover ${no}: ${e.message}`); }
+  ciclo();
+}
+async function mudarFalha(servico, modo) {
+  try { await api(URL_DE[servico], "/admin/falha", post({ modo })); } catch { avisar(`${servico} está fora do ar`); }
+  ciclo();
+}
+async function reenviar(id) {
+  try { const r = await api(URL_DE.coordenador, `/entregas/${id}/reenviar`, { method: "POST" }); avisar(`Entrega #${id}: ${r.acao}`); }
+  catch (e) { avisar(e.message); }
+  ciclo();
+}
+
+// =====================================================================
+// Transformar mudanças de estado em animações
+// =====================================================================
+let anterior = null;            // { ultimoId, entregas: {id: {status, tentativas}}, hb: {no: t} }
+
+function nomeArquivo(est, id) { return est.arquivos.find(a => a.id === id)?.nome || ""; }
+
+function animarLinha(est, e) {
+  const nome = curto(nomeArquivo(est, e.arquivo_id) || "", 10);
+  switch (e.acao) {
+    case "upload":
+      pacote("voce", "coordenador", COR.azul, nome, { dur: 700 })
+        .then(() => pacote("coordenador", e.destino, COR.azul, nome)).then(() => pulso(e.destino, COR.azul));
+      break;
+    case "upload_falhou": pacote("coordenador", e.destino, COR.vermelho, "não respondeu", { falha: true }); break;
+    case "replicacao":
+      pacote(e.origem, e.destino, COR.roxo, "cópia " + nome, { dur: 1400 }).then(() => balao(e.destino, "+1 cópia", COR.roxo));
+      break;
+    case "excesso": balao(e.destino, "cópia extra removida", COR.cinza); break;
+    case "no_offline": pulso(e.origem, COR.vermelho); balao(e.origem, "OFFLINE: sem heartbeat", COR.vermelho); break;
+    case "no_voltou": pulso(e.origem, COR.verde); balao(e.origem, "voltou", COR.verde); break;
+    case "no_entrou": pulso(e.origem, COR.verde); balao(e.origem, "nó novo entrou na rede!", COR.verde); break;
+    case "no_removido": balao("coordenador", `${e.origem} removido da rede`, COR.vermelho); break;
+    case "rebalanceamento":
+      pacote(e.origem, e.destino, COR.roxo, "rebalanceando " + nome, { dur: 1500 }).then(() => balao(e.destino, "novo dono pelo hash", COR.roxo));
+      break;
+    case "corrompida": pulso(e.destino, COR.vermelho); balao(e.destino, "cópia corrompida! (sha256)", COR.vermelho); break;
+    case "perdida": balao(e.destino, "perdeu um arquivo", COR.vermelho); break;
+    case "falha_leitura": pacote("coordenador", e.destino, COR.vermelho, "sem resposta", { falha: true }); break;
+    case "verificado_limpo": pacote("antivirus", "coordenador", COR.verde, "limpo ✓", { dur: 900 }); break;
+    case "verificado_infectado":
+      pacote("antivirus", "coordenador", COR.vermelho, "☣ infectado", { dur: 900 }).then(() => balao("coordenador", "download bloqueado", COR.vermelho));
+      break;
+    case "remocao": balao("coordenador", "arquivo removido", COR.cinza); break;
+    case "assinatura": pulso(e.origem, COR.verde); break;
+  }
+}
+
+function animarMudancas(est) {
+  if (!anterior) return;
+  // 1) linha do tempo: o que é novo desde a última olhada
+  const novos = est.linha_do_tempo.filter(e => e.id > anterior.ultimoId).reverse();
+  novos.forEach((e, i) => setTimeout(() => animarLinha(est, e), i * 350));
+  if (novos.length) narrar(novos);
+
+  // 2) webhooks: cada tentativa nova vira um pacote coordenador -> assinante
+  est.entregas.forEach((e, i) => {
+    const antes = anterior.entregas[e.id];
+    const tentou = antes ? e.tentativas > antes.tentativas || (e.status !== antes.status && e.status !== "pendente")
+                         : e.tentativas > 0;
+    if (!tentou || !POS[e.assinante]) return;
+    const rot = e.tipo.replace("arquivo.", "").replace("no.", "nó ");
+    setTimeout(() => {
+      if (e.status === "entregue") pacote("coordenador", e.assinante, COR.verde, rot, { dur: 900 });
+      else pacote("coordenador", e.assinante, COR.vermelho, e.status === "falhou" ? "DLQ" : `tentativa ${e.tentativas}`, { dur: 900, falha: true });
+    }, 200 + (i % 6) * 150);
+  });
+
+  // 3) heartbeats: o coração do nó bate e um ♥ voa até o coordenador
+  for (const n of est.nos) {
+    if (n.status === "online" && n.ultimo_heartbeat > (anterior.hb[n.nome] || 0) && POS["hb_" + n.nome]) {
+      batida(n.nome);
+      pacote("hb_" + n.nome, "coordenador", COR.rosa, "", { dur: 800, raio: 7, icone: "♥" });
+    }
+  }
+}
+
+function lembrar(est) {
+  anterior = {
+    ultimoId: Math.max(0, ...est.linha_do_tempo.map(e => e.id)),
+    entregas: Object.fromEntries(est.entregas.map(e => [e.id, { status: e.status, tentativas: e.tentativas }])),
+    hb: Object.fromEntries(est.nos.map(n => [n.nome, n.ultimo_heartbeat])),
+  };
+}
+
+// =====================================================================
+// Laço principal
+// =====================================================================
+async function atualizar() {
+  const [est, sAv, sMu, mural, ...sNos] = await Promise.all([
+    tentar(api(URL_DE.coordenador, "/estado")),
+    tentar(api(URL_DE.antivirus, "/saude")), tentar(api(URL_DE.mural, "/saude")),
+    tentar(api(URL_DE.mural, "/mural")),
+    ...NOS.map(n => tentar(api(URL_DE[n], "/saude"))),
+  ]);
+  const saudes = { antivirus: sAv, mural: sMu };
+  NOS.forEach((n, i) => saudes[n] = sNos[i]);
+  if (est) {                                    // nó novo apareceu? refaz a fileira
+    const nomes = est.nos.map(n => n.nome).sort((a, b) => portaDo(a) - portaDo(b));
+    if (nomes.join() !== NOS.join()) { NOS = nomes; layoutNos(NOS); }
+  }
+  renderControles(saudes);
+  renderMural(mural);
+  if (!est) { $("#agora").innerHTML = `<span class="conceito k-Integridade">Erro</span><span class="msg">Coordenador fora do ar</span>`; return; }
+  if (!anterior && est.linha_do_tempo.length) renderAgora(est.linha_do_tempo[0]);
+  animarMudancas(est);
+  lembrar(est);
+  ultimo = { est, saudes };
+  desenharArestas(est);
+  desenharCaixas(est, saudes);
+  renderArquivos(est); renderLinha(est.linha_do_tempo); renderEntregas(est);
+}
+
+// =====================================================================
+// Mapa interativo (estilo Packet Tracer): arrastar caixas, mover e dar zoom
+// =====================================================================
+let ultimo = null;                                  // último estado desenhado
+const svg = $("#mapa");
+const VISTA_PADRAO = { x: 0, y: 0, w: 1000, h: 625 };
+let vista = { ...VISTA_PADRAO }, arrasto = null;
+const GRADE = 5;
+const encaixar = v => Math.round(v / GRADE) * GRADE;
+
+function aplicarVista() { svg.setAttribute("viewBox", `${vista.x} ${vista.y} ${vista.w} ${vista.h}`); }
+function redesenhar() { if (ultimo) { desenharArestas(ultimo.est); desenharCaixas(ultimo.est, ultimo.saudes); } }
+function pontoSvg(ev) {
+  const pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY;
+  return pt.matrixTransform(svg.getScreenCTM().inverse());
+}
+function caixaEm(pt) {                              // qual caixa está sob o ponteiro?
+  for (const nome of [...NOS].reverse().concat(["mural", "antivirus", "coordenador", "voce"])) {
+    const p = POS[nome], t = TAM[nome];
+    if (p && t && Math.abs(pt.x - p.x) <= t[0] / 2 && Math.abs(pt.y - p.y) <= t[1] / 2) return nome;
+  }
+  return null;
+}
+function zoomEm(pt, fator) {
+  const w = Math.min(2600, Math.max(380, vista.w * fator)), k = w / vista.w;
+  vista = { x: pt.x - (pt.x - vista.x) * k, y: pt.y - (pt.y - vista.y) * k, w, h: vista.h * k };
+  aplicarVista();
+}
+
+svg.addEventListener("pointerdown", ev => {
+  if (ev.button !== 0 || ev.target.closest(".bloco, .botao-no")) return;   // clique em bloco/botão
+  const pt = pontoSvg(ev), alvo = caixaEm(pt);
+  arrasto = alvo ? { alvo, dx: pt.x - POS[alvo].x, dy: pt.y - POS[alvo].y }
+                 : { pan: true, x0: ev.clientX, y0: ev.clientY, v0: { ...vista } };
+  svg.setPointerCapture(ev.pointerId);
+  svg.classList.add("arrastando");
+  ev.preventDefault();
+});
+svg.addEventListener("pointermove", ev => {
+  if (!arrasto) return;
+  if (arrasto.pan) {
+    const k = vista.w / svg.clientWidth;
+    vista.x = arrasto.v0.x - (ev.clientX - arrasto.x0) * k;
+    vista.y = arrasto.v0.y - (ev.clientY - arrasto.y0) * k;
+    aplicarVista();
+  } else {
+    const pt = pontoSvg(ev);
+    POS[arrasto.alvo] = { x: encaixar(pt.x - arrasto.dx), y: encaixar(pt.y - arrasto.dy) };
+    if (NOS.includes(arrasto.alvo)) posHb(arrasto.alvo);
+    redesenhar();
+  }
+});
+function soltar() {
+  if (arrasto && !arrasto.pan) { SALVOS[arrasto.alvo] = { ...POS[arrasto.alvo] }; salvarPosicoes(); }
+  arrasto = null;
+  svg.classList.remove("arrastando");
+}
+svg.addEventListener("pointerup", soltar);
+svg.addEventListener("pointercancel", soltar);
+svg.addEventListener("wheel", ev => { ev.preventDefault(); zoomEm(pontoSvg(ev), ev.deltaY > 0 ? 1.12 : 1 / 1.12); },
+                     { passive: false });
+const centro = () => ({ x: vista.x + vista.w / 2, y: vista.y + vista.h / 2 });
+$("#zoom-mais").onclick = () => zoomEm(centro(), 1 / 1.2);
+$("#zoom-menos").onclick = () => zoomEm(centro(), 1.2);
+$("#organizar").onclick = () => {
+  SALVOS = {}; salvarPosicoes();
+  Object.assign(POS, JSON.parse(JSON.stringify(POS_PADRAO)));
+  layoutNos(NOS);
+  vista = { ...VISTA_PADRAO }; aplicarVista();
+  redesenhar();
+};
+
+let ocupado = false;
+async function ciclo() {
+  if (ocupado) return;
+  ocupado = true;
+  try { await atualizar(); } finally { ocupado = false; }
+}
+ciclo();
+setInterval(ciclo, 1000);
+</script>
+</body>
+</html>

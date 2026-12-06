@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+# dados gerados ao rodar fora do Docker
+dados/
+*.db
+*.db-wal
+*.db-shm
+
+# sistema / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

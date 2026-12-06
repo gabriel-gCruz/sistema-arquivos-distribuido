@@ -1,0 +1,108 @@
+# Sistema de arquivos distribuído com webhooks
+#   ./subir.sh --limpo               -> jeito fácil (sobe zerado e abre o painel)
+#   docker compose build coordenador && docker compose up -d   -> sobe tudo
+#   http://localhost:8000            -> painel
+#   docker compose down -v           -> derruba e apaga os dados
+
+x-servico: &servico
+  build: .
+  image: arquivos-sd:latest
+  restart: unless-stopped
+
+x-ambiente: &ambiente
+  COORDENADOR_URL: http://coordenador:8000
+  TOKEN_SERVICOS: token-interno-da-demo
+
+services:
+  # ---------------------------------------------------------- metadados
+  coordenador:
+    <<: *servico
+    command: uvicorn coordenador.main:app --host 0.0.0.0 --port 8000 --no-access-log
+    ports: ["8000:8000"]
+    environment:
+      <<: *ambiente
+      FATOR_REPLICACAO: "2"       # cópias de cada arquivo
+      TIMEOUT_HEARTBEAT: "6"      # segundos sem heartbeat = nó OFFLINE
+      MAX_TENTATIVAS: "6"         # webhook: tentativas antes da DLQ
+      BACKOFF_BASE: "2"           # webhook: 2s, 4s, 8s, 16s, 32s
+      TIMEOUT_ENVIO: "3"          # webhook: segundos esperando o assinante
+    volumes: [coordenador-dados:/dados]
+
+  # ---------------------------------------------------------- armazenamento
+  no1:
+    <<: *servico
+    command: uvicorn no_armazenamento.main:app --host 0.0.0.0 --port 9000 --no-access-log
+    ports: ["8101:9000"]
+    environment: { <<: *ambiente, NOME: no1, URL_PUBLICA: "http://no1:9000" }
+    volumes: [no1-dados:/dados]
+    depends_on: [coordenador]
+
+  no2:
+    <<: *servico
+    command: uvicorn no_armazenamento.main:app --host 0.0.0.0 --port 9000 --no-access-log
+    ports: ["8102:9000"]
+    environment: { <<: *ambiente, NOME: no2, URL_PUBLICA: "http://no2:9000" }
+    volumes: [no2-dados:/dados]
+    depends_on: [coordenador]
+
+  no3:
+    <<: *servico
+    command: uvicorn no_armazenamento.main:app --host 0.0.0.0 --port 9000 --no-access-log
+    ports: ["8103:9000"]
+    environment: { <<: *ambiente, NOME: no3, URL_PUBLICA: "http://no3:9000" }
+    volumes: [no3-dados:/dados]
+    depends_on: [coordenador]
+
+  no4:
+    <<: *servico
+    command: uvicorn no_armazenamento.main:app --host 0.0.0.0 --port 9000 --no-access-log
+    ports: ["8104:9000"]
+    environment: { <<: *ambiente, NOME: no4, URL_PUBLICA: "http://no4:9000" }
+    volumes: [no4-dados:/dados]
+    depends_on: [coordenador]
+
+  no5:
+    <<: *servico
+    command: uvicorn no_armazenamento.main:app --host 0.0.0.0 --port 9000 --no-access-log
+    ports: ["8105:9000"]
+    environment: { <<: *ambiente, NOME: no5, URL_PUBLICA: "http://no5:9000" }
+    volumes: [no5-dados:/dados]
+    depends_on: [coordenador]
+
+  # ---------------------------------------------------------- orquestrador
+  # Cria/remove nós em tempo de execução (botões "+ Adicionar nó" e "Remover" do painel).
+  # Precisa do socket do Docker: só para demonstração local!
+  orquestrador:
+    <<: *servico
+    command: uvicorn orquestrador.main:app --host 0.0.0.0 --port 8300 --no-access-log
+    ports: ["8300:8300"]
+    environment: { <<: *ambiente }
+    volumes: ["/var/run/docker.sock:/var/run/docker.sock"]
+    depends_on: [coordenador]
+
+  # ---------------------------------------------------------- assinantes de webhook
+  antivirus:
+    <<: *servico
+    command: uvicorn antivirus.main:app --host 0.0.0.0 --port 8201 --no-access-log
+    ports: ["8201:8201"]
+    environment: { <<: *ambiente, URL_PUBLICA: "http://antivirus:8201" }
+    volumes: [antivirus-dados:/dados]
+    depends_on: [coordenador]
+
+  mural:
+    <<: *servico
+    command: uvicorn mural.main:app --host 0.0.0.0 --port 8202 --no-access-log
+    ports: ["8202:8202"]
+    environment: { <<: *ambiente, URL_PUBLICA: "http://mural:8202" }
+    volumes: [mural-dados:/dados]
+    depends_on: [coordenador]
+
+volumes:
+  coordenador-dados:
+  no1-dados:
+  no2-dados:
+  no3-dados:
+  no4-dados:
+  no5-dados:
+  antivirus-dados:
+  mural-dados:
