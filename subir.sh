@@ -30,14 +30,24 @@ if ! docker info >/dev/null 2>&1; then
   docker info >/dev/null 2>&1 || { echo "Docker não subiu. Abra o Docker Desktop e rode de novo."; exit 1; }
 fi
 
+# Nós criados pelo botão "+ Adicionar nó" não fazem parte do docker-compose.yml,
+# e o "docker compose down" não os enxerga: apaga-os explicitamente.
+remover_nos_do_painel() {
+  extras=$(docker ps -aq --filter label=criado-por=orquestrador)
+  [ -n "$extras" ] && docker rm -f $extras >/dev/null && echo "Nós criados pelo painel removidos."
+  return 0
+}
+
 # 2) Opções
 case "$1" in
   --parar)
+    remover_nos_do_painel
     docker compose down --remove-orphans
     echo "Containers parados."
     exit 0 ;;
   --limpo)
     echo "Apagando dados anteriores..."
+    remover_nos_do_painel
     docker compose down -v --remove-orphans ;;
   --adicionar)
     curl -s -X POST 127.0.0.1:8300/nos; echo

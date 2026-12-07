@@ -10,6 +10,8 @@
 | Isadora Campos Barros | 22208151 |
 | Rafael José Canuto Rodrigues | 0020482523050 |
 
+**Slides da apresentação:** [`apresentacao/Apresentacao_SD_Parte3.pptx`](apresentacao/Apresentacao_SD_Parte3.pptx) (com notas do apresentador) · roteiro da fala: [`ROTEIRO_APRESENTACAO.md`](ROTEIRO_APRESENTACAO.md)
+
 ---
 
 ## 1. Descrição do programa

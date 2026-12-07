@@ -266,9 +266,11 @@ function posHb(nome) { POS["hb_" + nome] = { x: POS[nome].x, y: POS[nome].y - TA
 // Os nós ficam num LEQUE abaixo do coordenador: todos à mesma distância dele,
 // com conexões longas e espaço entre eles (até 6 nós cabem bem)
 function layoutNos(nomes) {
-  const n = Math.max(nomes.length, 1), R = 420, c = POS.coordenador;
-  const abertura = Math.min(140, 35 * (n - 1));                 // graus do leque
+  const n = Math.max(nomes.length, 1), c = POS.coordenador;
+  const abertura = Math.min(150, 35 * (n - 1));                 // graus do leque
   const passo = n > 1 ? abertura / (n - 1) : 0;
+  // com muitos nós o leque cresce (raio maior) para os vizinhos não se sobreporem
+  const R = n > 1 ? Math.max(420, 200 / (2 * Math.sin(passo * Math.PI / 360))) : 420;
   const w = 140, h = 160;
   nomes.forEach((nome, i) => {
     const ang = (90 + abertura / 2 - i * passo) * Math.PI / 180;  // da esquerda para a direita
@@ -781,7 +783,7 @@ async function atualizar() {
   NOS.forEach((n, i) => saudes[n] = sNos[i]);
   if (est) {                                    // nó novo apareceu? refaz a fileira
     const nomes = est.nos.map(n => n.nome).sort((a, b) => portaDo(a) - portaDo(b));
-    if (nomes.join() !== NOS.join()) { NOS = nomes; layoutNos(NOS); }
+    if (nomes.join() !== NOS.join()) { NOS = nomes; layoutNos(NOS); if (!vistaMexida) enquadrar(); }
   }
   renderControles(saudes);
   renderMural(mural);
@@ -801,7 +803,21 @@ async function atualizar() {
 let ultimo = null;                                  // último estado desenhado
 const svg = $("#mapa");
 const VISTA_PADRAO = { x: 0, y: 0, w: 1000, h: 625 };
-let vista = { ...VISTA_PADRAO }, arrasto = null;
+let vista = { ...VISTA_PADRAO }, arrasto = null, vistaMexida = false;
+
+// Ajusta a visão para caber todas as caixas (mantendo a proporção do mapa)
+function enquadrar() {
+  const nomes = ["voce", "coordenador", "antivirus", "mural", ...NOS].filter(k => POS[k] && TAM[k]);
+  const xs = nomes.flatMap(k => [POS[k].x - TAM[k][0] / 2, POS[k].x + TAM[k][0] / 2]);
+  const ys = nomes.flatMap(k => [POS[k].y - TAM[k][1] / 2, POS[k].y + TAM[k][1] / 2]);
+  let x0 = Math.min(0, ...xs) - 20, x1 = Math.max(1000, ...xs) + 20;
+  let y0 = Math.min(0, ...ys) - 20, y1 = Math.max(625, ...ys) + 20;
+  let w = x1 - x0, h = y1 - y0;
+  if (w / h > 1.6) { const nh = w / 1.6; y0 -= (nh - h) / 2; h = nh; }
+  else { const nw = h * 1.6; x0 -= (nw - w) / 2; w = nw; }
+  vista = { x: x0, y: y0, w, h };
+  aplicarVista();
+}
 const GRADE = 5;
 const encaixar = v => Math.round(v / GRADE) * GRADE;
 
@@ -821,6 +837,7 @@ function caixaEm(pt) {                              // qual caixa está sob o po
 function zoomEm(pt, fator) {
   const w = Math.min(2600, Math.max(380, vista.w * fator)), k = w / vista.w;
   vista = { x: pt.x - (pt.x - vista.x) * k, y: pt.y - (pt.y - vista.y) * k, w, h: vista.h * k };
+  vistaMexida = true;
   aplicarVista();
 }
 
@@ -839,6 +856,7 @@ svg.addEventListener("pointermove", ev => {
     const k = vista.w / svg.clientWidth;
     vista.x = arrasto.v0.x - (ev.clientX - arrasto.x0) * k;
     vista.y = arrasto.v0.y - (ev.clientY - arrasto.y0) * k;
+    vistaMexida = true;
     aplicarVista();
   } else {
     const pt = pontoSvg(ev);
@@ -863,7 +881,7 @@ $("#organizar").onclick = () => {
   SALVOS = {}; salvarPosicoes();
   Object.assign(POS, JSON.parse(JSON.stringify(POS_PADRAO)));
   layoutNos(NOS);
-  vista = { ...VISTA_PADRAO }; aplicarVista();
+  vistaMexida = false; enquadrar();
   redesenhar();
 };
 
